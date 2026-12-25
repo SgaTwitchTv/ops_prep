@@ -14,6 +14,7 @@
 #include <pthread.h>   /* Threads, mutexes, and condition variables. */
 #include <semaphore.h> /* POSIX semaphores. */
 #include <stdbool.h>
+#include <sys/uio.h>
 
 /* Use after a failed call that sets errno, for example ERR("fork"). */
 #define ERR(source)                     \
@@ -25,6 +26,13 @@
         perror(source);                 \
         exit(EXIT_FAILURE);             \
     } while (0)
+
+
+typedef struct
+{
+    unsigned int size;
+    char title[65];
+} Book;
 
 // Copying a file
 void copia(const char* s1, const char* s2)
@@ -128,9 +136,90 @@ void reada(const char* path)
     close(fd);
 }
 
+void from_bin_to_file(const char* path_from, const char* path_to)
+{
+    int fdfrom = open(path_from, O_RDONLY);
+    if (fdfrom == -1)
+    {
+        ERR("open");
+    }
+
+    // Let's determine the size of the database
+    struct stat sb;
+    if (fstat(fdfrom, &sb) == -1)
+    {
+        ERR("fstat");
+    }
+    // since every element occupies 68 bytes, then we have n records:
+    size_t n = sb.st_size / 68;
+
+
+    // Now we can allocate
+    Book *books = malloc(n * sizeof(*books));
+    if (books == NULL)
+    {
+        ERR("malloc");
+    }
+
+    struct iovec *buffers = malloc(n * sizeof(*buffers));
+    if (buffers == NULL)
+    {
+        ERR("malloc");
+    }
+
+    // In books we store data
+    // In buffers we got a table that has information for the OS where to put that data
+    for (int i = 0; i < n; i++)
+    {
+        buffers[i].iov_base = &books[i];
+        buffers[i].iov_len = 68;
+
+        books[i].title[64] = '\0';
+    }
+
+    // Here we read bytes from the file with readv
+    ssize_t bytes = readv(fdfrom, buffers, n);
+    if (bytes == -1)
+    {
+        ERR("readv");
+    }
+    if (bytes != sb.st_size)
+    {
+        fprintf(stderr, "Incomplete database read\n");
+        exit(EXIT_FAILURE);
+    }
+
+    if (close(fdfrom) == -1)
+    {
+        ERR("close");
+    }
+
+    // Here we already got everything ready
+    for (size_t i = 0; i < n; i++)
+    {
+        printf("Size: %u, Title: %s\n", books[i].size, books[i].title);
+
+        books[i].size++;
+    }
+
+    int fd_out = open(path_to, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd_out == -1)
+    {
+        ERR("open");
+    }
+    ssize_t bytes_written = writev(fd_out, buffers, n);
+
+    if (close(fd_out) == -1)
+    {
+        ERR("close");
+    }
+    free(books);
+    free(buffers);
+}
+
 int main(int argc, char *argv[])
 {
-    if(argc != 2)
+    if(argc != 3)
     {
         ERR("za malo");
     }
@@ -138,9 +227,10 @@ int main(int argc, char *argv[])
     char* s1 = argv[1];
     //char* s2 = argv[2];
     
-    reada(s1);
+    //reada(s1);
     //writa(s1, s2);
     //copia(s1, s2);
+    from_bin_to_file(argv[1], argv[2]);
 
     return EXIT_SUCCESS;
 }
