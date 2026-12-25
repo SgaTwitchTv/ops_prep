@@ -43,6 +43,7 @@ void copia(const char* s1, const char* s2)
 
     char fbuf[256];
 
+    // a copying loop
     while (true)
     {
         ssize_t readSize = read(fd1, fbuf, 256);
