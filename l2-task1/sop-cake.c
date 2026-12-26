@@ -22,34 +22,35 @@
 
 enum { STEPS = 32, LINE_BYTES = 64, MAX_TOWERS = 5 };
 
-bool file_exists (char *filename) 
+bool file_exists (const char *filename) 
 {
     struct stat   buffer;   
     return (stat (filename, &buffer) == 0);
 }
 
-void init_recipe(const char* path)
+int init_recipe(const char* path)
 {
     if (file_exists(path))
     {
-        int fd = open(path, O_RDONLY);
+        int fd = open(path, O_RDWR);
         if (fd == -1)
         {
             ERR("open");
         }
 
-        struct stat sb;
-        if (fstat(fd, &sb) == -1)
+        off_t size = lseek(fd, 0, SEEK_END);
+        if (size == (off_t)-1)
         {
-            ERR("fstat");
+            ERR("lseek");
         }
 
-        if (sb.st_size != 2048)
+        if (size != 2048)
         {
-            ERR("This book is not a recipe!\n");
+            fprintf(stderr, "This book is not a recipe!\n");
+            exit(EXIT_FAILURE);
         }
 
-        close(fd);
+        return fd;
     }
     else
     {
@@ -58,26 +59,75 @@ void init_recipe(const char* path)
         {
             ERR("open");
         }
+
+        char line[64];
+        memset(line, ' ', 63);
+        line[63] = '\n';
         
         for (int i = 0; i < 32; i++)
         {
-            for (int j = 0; j < 63; j++)
-            {
-                if (write(fd, " ", 1) != 1)
-                {
-                    ERR("write");
-                }
-            }
-
-            if (write(fd, "\n", 1) != 1)
+            if (write(fd, line, LINE_BYTES) != LINE_BYTES)
             {
                 ERR("write");
             }
         }
 
-        close(fd);
+        return fd;
+    }
+}
+
+int open_granny(const char* path)
+{
+    struct stat sb;
+    if (stat(path, &sb) == -1 || !S_ISFIFO(sb.st_mode))
+    {
+        fprintf(stderr, "There is no granny in %s\n", path);
+        exit(EXIT_FAILURE);
+    }
+    
+    int fd = open(path, O_RDONLY);
+    if (fd == -1)
+    {
+        ERR("open");
     }
 
+    return fd;
+}
+
+void receive_from_granny(int fd)
+{
+    size_t capacity = 256;
+    char *buffer = malloc(capacity);
+    if (buffer == NULL)
+    {
+        ERR("malloc");
+    }
+
+    while (true)
+    {
+        ssize_t bytes = read(fd, buffer, capacity);
+        if (bytes == -1)
+        {
+            if (errno == EINTR)
+            {
+                continue;
+            }
+
+            ERR("read");
+        }
+
+        if (bytes == 0)
+        {
+            break;
+        }
+
+        if (write(STDOUT_FILENO, buffer, bytes) == -1)
+        {
+            ERR("write");
+        }
+    }
+
+    free(buffer);
 }
 
 int main(int argc, char **argv)
@@ -88,12 +138,25 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
 
-    init_recipe(argv[1]);
+    int recipe_fd = init_recipe(argv[1]);
+
+    int granny_fd = open_granny(argv[2]);
+
+    receive_from_granny(granny_fd);
+
+    if (close(granny_fd) == -1)
+    {
+        ERR("close");
+    }
+
+    if (close(recipe_fd) == -1)
+    {
+        ERR("close");
+    }
 
     // Stage 1: Prepare the recipe and echo one FIFO until EOF.
     // Stage 2: Reassemble messages and save valid steps.
     // Stage 3: Monitor multiple towers with poll.
     // Stage 4: Clean the mapped recipe and report the results.
-    fprintf(stderr, "Starter only. Implement stage 1 first.\n");
-    return EXIT_FAILURE;
+    return EXIT_SUCCESS;
 }
