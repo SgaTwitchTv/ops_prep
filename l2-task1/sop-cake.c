@@ -22,6 +22,7 @@
 
 enum { STEPS = 32, LINE_BYTES = 64, MAX_TOWERS = 5 };
 
+/* init change */
 bool file_exists (const char *filename) 
 {
     struct stat   buffer;   
