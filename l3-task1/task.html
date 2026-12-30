@@ -1,0 +1,63 @@
+<!doctype html><meta charset=utf-8><title>SOP L3 · Task 1</title><style>body{max-width:78ch;margin:3em auto;padding:0 1em;font:18px/1.6 system-ui;color:#17233a}pre{background:#edf4fa;padding:1em;overflow:auto}li{margin:1em 0}code{color:#804222}</style>
+    terminal 2:  $ ./granny.sh tower2 8
+    terminal 3:  $ ./sop-cake recipe.txt tower1 tower2</code></pre><p>Files and descriptors must be handled only with low-level functions. <em>Busy waiting</em> is forbidden.</p><h2 id=stages>Stages<a class=anchor href=#stages aria-label=Link></a></h2><ol><li><p>If the recipe file does not exist, the program creates it with the <code>write</code> function as 32 empty lines (each line is 63 spaces + <code>\n</code>). If it exists, the program opens it and checks with <code>lseek</code> whether it is exactly 2048 bytes long – if the size is different, it prints &ldquo;This book is not a recipe!&rdquo; on <code>stderr</code> and exits.</p><p>Then the program opens the <code>tower1</code> pipe for reading. If such a file does not exist or is not a named pipe, the program prints &ldquo;There is no granny in X&rdquo; on <code>stderr</code>, where <code>X</code> is the given path, and exits. Finally, it reads data from the pipe until <code>EOF</code> and prints it unchanged on <code>stdout</code>.</p><p><em>Hint:</em> a named pipe is opened with the <code>open</code> function just like a regular file – see the <a href=https://sop.mini.pw.edu.pl/en/sop1/lab/l2/#named-pipes-in-brief>tutorial</a>. You can check the file type with the <code>stat</code> or <code>fstat</code> function and the <code>S_ISFIFO</code> macro (<code>man 7 inode</code>). Open the recipe file with the <code>O_RDWR</code> flag from the start – <code>mmap</code> in stage 4 will need it.</p><p><em>To show:</em></p><pre tabindex=0><code>terminal 1:  $ ./granny.sh tower1 8
+terminal 2:  $ ./sop-cake recipe.txt tower1
+terminal 2:  $ cat recipe.txt                     # the created file
+terminal 2:  $ ./sop-cake recipe.txt recipe.txt   # no granny
+terminal 2:  $ ./sop-cake granny.sh tower1        # wrong recipe</code></pre></li><li><p>Instead of printing the data from the pipe, the program splits it into messages terminated with <code>\n</code> – one message may arrive in several <code>read</code> calls. The program writes a valid step in the <code>NN:content</code> format into line <code>NN</code> of the recipe file. Only <code>content</code> goes into the file, without the <code>NN:</code> prefix, truncated to 63 characters and padded with spaces. Then the program prints &ldquo;Step NN saved&rdquo; on <code>stdout</code>, where <code>NN</code> always has two digits (e.g. <code>07</code>). Invalid messages are skipped and the program prints &ldquo;Granny got carried away: <message>&rdquo; on <code>stderr</code>.</p><p><em>To show:</em></p><pre tabindex=0><code>terminal 1:  $ ./granny.sh tower1 8
+terminal 2:  $ ./sop-cake recipe.txt tower1
+terminal 2:  $ cat recipe.txt                     # the saved steps</code></pre></li><li><p>The program opens all given pipes (tower1 &mldr; tower5) and waits for data from all of them at once using the <code>poll</code> function. When it detects the end of file on a pipe, the program closes its descriptor, prints &ldquo;Granny from X finished dictating&rdquo; on <code>stdout</code> (X is the path of the pipe) and removes it from the set monitored by <code>poll</code>. If no data arrives on any pipe for 3 seconds, the program prints &ldquo;Grannies are pouring more tea&mldr;&rdquo; on <code>stdout</code> and keeps waiting.</p><p><em>Hint:</em> pieces of messages from different pipes may arrive alternately, so each pipe needs its own buffer for the unfinished message.</p><p><em>To show:</em></p><pre tabindex=0><code>terminal 1:  $ ./granny.sh tower1 8
+terminal 2:  $ ./granny.sh tower2 8
+terminal 3:  $ ./granny.sh tower3 8
+terminal 4:  $ ./sop-cake recipe.txt tower1 tower2 tower3</code></pre><p>The message about pouring tea is easiest to see when running only one granny.</p></li><li><p>When all pipes are closed, the program maps the recipe file into memory with the <code>mmap</code> function. In memory, it replaces every occurrence of <code>raw~berries</code> with <code>raspberries</code>. Then it prints on <code>stdout</code>:</p><ul><li>&ldquo;Princess Joanna&rsquo;s stains cleaned: N&rdquo;, where N is the number of replaced occurrences,</li><li>every non-empty step (a line that does not consist of spaces only) in the <code>NN: content</code> format, in the order of step numbers, where <code>NN</code> always has two digits and <code>content</code> is printed without the padding spaces at the end of the line,</li><li>&ldquo;Missing K steps, the cake will collapse!&rdquo;, where K is the number of empty lines, or &ldquo;Cake ready!&rdquo; if no line is empty.</li></ul><p><em>To show:</em></p><pre tabindex=0><code>terminal 1:  $ ./granny.sh tower1 8
+terminal 2:  $ ./granny.sh tower2 8
+terminal 3:  $ ./granny.sh tower3 8
+terminal 4:  $ ./sop-cake recipe.txt tower1 tower2 tower3
+terminal 4:  $ grep -c &#39;~&#39; recipe.txt             # should print 0</code></pre></li></ol><p>Remember to release all resources at the end by calling <code>munmap</code> and closing all open descriptors!</p><h1>L3 · The Tortured Students Department</h1>
+<p>Threads · 24 points</p>
+<p>To celebrate <em>The Tortured Poets Department</em>, a group of sleep-deprived Swifties
+make friendship bracelets spelling song titles. Each Swiftie is a separate thread.
+There are 26 bead boxes, one per letter from A to Z. Swifties collect letters in order
+while Taylor’s cats nap on the boxes and spill beads.</p>
+<p><code>ttpd.h</code> defines <code>TRACKLIST</code> and <code>TRACK_COUNT</code>.
+In every stage, the main thread prints the remaining beads with <code>print_beads</code> before exiting.</p>
+<h2>1 · One bracelet · 4 points</h2>
+<pre>./sop-ttpd s b</pre>
+<p>Use s ≥ 1 Swifties and b ≥ 1 initial beads per box. Initialize all 26 boxes to b.
+Ignore s for now. Create one Swiftie thread numbered 1. It randomly chooses a title
+from TRACKLIST with <code>rand_r</code>, makes one bracelet and exits.</p>
+<p>For each letter, sleep for a random MIN_BEAD_TIME–MAX_BEAD_TIME ms,
+then take a bead from its box and append the letter to the bracelet.
+Silently skip empty boxes and spaces without sleeping. Print the collected letters,
+omitting spaces even in titles like DOWN BAD.</p>
+<pre>[1] Swiftie finished bracelet: "DOWNBAD"</pre>
+<h2>2 · Multiple Swifties · 8 points</h2>
+<p>Create s Swifties numbered from 1, each with its own <code>rand_r</code> seed.
+Each makes randomly chosen bracelets until it completes TARGET_BRACELETS.
+Only one Swiftie can use a box at a time, including during sleep.
+Different boxes can be used simultaneously. On finding an empty box, print</p>
+<pre>[2] Swiftie ran out of 'D' while making "DOWN BAD"! Returning beads...</pre>
+<p>Return all beads collected for this bracelet to their boxes without sleeping,
+still synchronizing access. Start over with a new random song.
+After MAX_FAILED total failures, the Swiftie prints the following and terminates.</p>
+<pre>[2] I hate it here: Swiftie gave up after 5 failed bracelets!</pre>
+<h2>3 · Cats · 6 points</h2>
+<p>Add CAT_COUNT threads, one per name in CAT_NAMES, each with its own <code>rand_r</code> seed.
+In a loop, each cat sleeps CAT_INTERVAL ms and picks a random box.
+If a Swiftie or another cat occupies it, the cat must immediately print the following
+and continue the loop. Hint — use <code>pthread_mutex_trylock</code>.</p>
+<pre>[Olivia] hissed at box 'E'!</pre>
+<p>Otherwise the cat sleeps CAT_NAP_TIME ms, removes half the beads (round down) and prints</p>
+<pre>[Benjamin] Karma: napped on box 'T' and spilled 4 beads!</pre>
+<p>No one else can use the box during the nap or spill. When all Swifties finish,
+cats exit after their current action and the program ends.</p>
+<h2>4 · Interrupts · 6 points</h2>
+<p>Block SIGINT in all threads. Create a dedicated signal-handling thread
+that waits with <code>sigwait</code>. On SIGINT it prints</p>
+<pre>Lab breakdown!</pre>
+<p>All Swifties and cats stop after their current action and the program ends.
+A Swiftie in the middle of a bracelet prints the following and returns its beads.</p>
+<pre>[1] Bracelet "DOWN BAD" was interrupted! Returning beads...</pre>
+<p>The program also ends if all Swifties finish before SIGINT. In either case,
+before printing the remaining beads, print the number of fully completed bracelets.</p>
+<pre>Total bracelets completed: 4</pre>
